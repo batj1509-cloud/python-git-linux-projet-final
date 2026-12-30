@@ -42,3 +42,14 @@ La première installation requiert Internet. Ensuite le module de données fonct
 - [ ] Vérifier les commandes de démarrage et le pipeline de Yanis.
 - [ ] Refaire les contrôles sur un clone de main et démarrer le dashboard en mode échantillon.
 - [ ] Vérifier le tag de remise après validation de la CI.
+
+## Essai LIVE sous Windows
+
+Si la bibliothèque signale une erreur de certificat alors que Windows dispose des autorités nécessaires, exporter les certificats publics de confiance dans l’environnement virtuel et les utiliser pour cette session PowerShell. Conserver la vérification TLS activée.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import ssl,pathlib; pathlib.Path('.venv/windows.pem').write_text(''.join(ssl.DER_cert_to_PEM_cert(c) for c in ssl.create_default_context().get_ca_certs(binary_form=True)))"
+$env:CURL_CA_BUNDLE = (Resolve-Path .venv/windows.pem).Path
+$env:SSL_CERT_FILE = $env:CURL_CA_BUNDLE
+.\.venv\Scripts\python.exe -c "from src.data import load_prices; d=load_prices('live'); print(d.shape, len(d.dropna()))"
+```
