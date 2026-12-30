@@ -1,26 +1,63 @@
-# MarketPulse — module de données
+# MarketPulse — JPMorgan et Goldman Sachs face au S&P 500
 
-Comment JPMorgan Chase et Goldman Sachs évoluent-elles face au S&P 500 sur un an ?
+Sur un an, laquelle des deux banques surperforme le S&P 500, et de combien ? Le tableau de bord Dash compare les trois trajectoires en base 100, les performances cumulées et les écarts à l’indice.
 
-[Cahier des charges de MarketPulse](docs/PROJECT_SCOPE.md)
+[Cahier des charges](docs/PROJECT_SCOPE.md) · [Données de démonstration](data/fixtures/prices.csv) · [Méthode de calcul](src/analytics/metrics.py)
 
-## Essai sous PowerShell avec Python 3.12
+## Démarrage rapide
 
-Depuis le dossier du dépôt, après création de l’environnement avec `py -3.12 -m venv .venv` sur une nouvelle machine :
+Utiliser Git et Python 3.12. La première installation nécessite Internet. Le lancement par défaut lit un échantillon local sans clé API.
+
+```bash
+git clone https://github.com/batj1509-cloud/python-git-linux-projet-final.git
+cd python-git-linux-projet-final
+```
+
+### Linux ou Codespaces
+
+```bash
+bash scripts/run.sh
+```
+
+Le script crée ou réutilise `.venv`, installe les dépendances et démarre Dash. Dans Codespaces, ouvrir le port 8050 depuis l’onglet **Ports**.
+
+### Windows PowerShell
 
 ```powershell
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -c "from src.data import load_prices; print(load_prices())"
+.\.venv\Scripts\python.exe -m src.app.main
 ```
+
+Ouvrir [le tableau de bord local](http://127.0.0.1:8050). Arrêter le serveur avec **Ctrl+C**. Pour les commandes suivantes, rester à la racine du dépôt et activer l’environnement avec `source .venv/bin/activate` sous Linux ou `.\.venv\Scripts\Activate.ps1` sous PowerShell.
+
+## Lire le tableau de bord
+
+Les boutons **3M**, **6M** et **1A** retiennent respectivement les 63, 126 et 252 dernières séances communes au maximum. Le menu permet de changer de métrique. Survoler les courbes pour comparer les valeurs à la même date.
+
+L’échantillon est synthétique. Il contient cinq dates du 2 au 8 janvier 2025, dont le 6 janvier sans cours pour JPM. Les trois périodes affichent donc les mêmes quatre séances communes. Les résultats suivants permettent de vérifier le fonctionnement du tableau de bord.
+
+| Série | Base finale | Performance cumulée | Écart au S&P 500 |
+| --- | ---: | ---: | ---: |
+| S&P 500 | 103 | +3 % | Référence |
+| JPMorgan Chase | 104 | +4 % | +1 point |
+| Goldman Sachs | 105 | +5 % | +2 points |
+
+## Lancer le dashboard avec Yahoo Finance
+
+Arrêter le serveur de démonstration, puis exécuter cette commande dans l’environnement activé.
+
+```bash
+python -c "from src.app.main import create_app; from src.data import load_prices; create_app(data=load_prices('live'), is_live=True).run()"
+```
+
+Le mode LIVE télécharge un historique au démarrage. Relancer la commande pour actualiser les cours. En cas d’échec, le chargement signale une erreur sans basculer automatiquement sur les données fictives.
 
 ## Sources, places de cotation et gestion des dates
 
-- `load_prices("sample")` lit data/fixtures/prices.csv hors ligne. Les cinq séances sont fictives. Le 6 janvier, JPM manque volontairement. Il reste quatre séances communes.
-- `load_prices("live")` demande à Yahoo Finance via yfinance un an de clôtures quotidiennes ajustées en une requête. JPM et GS sont cotées au NYSE en USD. ^GSPC représente le S&P 500 en points. L’indice de prix exclut les dividendes réinvestis, ce qui limite la comparaison avec les actions ajustées.
-- La fonction renvoie un DataFrame pandas avec un DatetimeIndex Date croissant et unique, sans fuseau, et trois colonnes numériques ^GSPC, JPM, GS. Afficher `df.attrs["source"]` avant tout calcul. Une panne LIVE déclenche DataError sans substitution.
-- Aucun ajout de week-end ou jour férié. Les prix non valides restent manquants et sont signalés dans les journaux. Signaler les trous à l’écran puis utiliser `commun = df.dropna()` avant les rendements et la base 100. Deux séances communes au minimum sont nécessaires. Un écart entre deux séances retenues peut couvrir plusieurs jours.
-- Les tests remplacent Yahoo par un double local. Ils ne valident pas la disponibilité du service réel.
+`yfinance` demande un an de clôtures journalières ajustées. JPM et GS sont cotées au NYSE en dollars américains. Le S&P 500 (`^GSPC`) est exprimé en points.
+
+Le module de données trie les dates, refuse les doublons et signale les cours absents ou invalides. Il ne crée aucune séance et ne remplit pas les trous. Deux séances communes au minimum sont nécessaires.
 
 ## Méthodologie financière et limites
 
@@ -33,28 +70,25 @@ On garde les dates où les trois séries ont une valeur valide. Les calculs comm
 
 Dans l’échantillon, JPM termine à 104 et GS à 105 contre 103 pour l’indice. Les écarts sont donc de +1 et +2 points. Ces écarts ne tiennent compte ni des frais ni de la fiscalité. Les dividendes inclus dans les cours ajustés des actions peuvent avantager les banques face à l’indice de prix.
 
-## Vérification Linux sur clone propre
+## Tests et intégration continue
 
-Avec Python 3.12 depuis la racine du clone :
+Dans l’environnement activé, lancer les contrôles depuis la racine du dépôt.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
 ruff check .
 ruff format --check .
-pytest -q
-python -c 'from src.data import load_prices; print(load_prices().dropna())'
+python -m pytest -q
 ```
 
-La première installation requiert Internet. Ensuite le module de données fonctionne sans clé et sans connexion en mode échantillon. Les trois performances cumulées attendues sur cet exemple sont de 3 %, 4 % et 5 % respectivement pour l’indice, JPM et GS. Ces chiffres servent uniquement à vérifier les calculs.
+Les tests simulent les réponses de Yahoo Finance et les pannes réseau. Ils vérifient le traitement des données, les calculs et le dashboard sans dépendre de la disponibilité de Yahoo.
 
-## Avant la remise
+Le [workflow CI](.github/workflows/ci.yml) se déclenche sur les pull requests et les push hors de `main`. Il vérifie d’abord le code et son format avec Ruff. Le job de tests exécute ensuite `pytest -q` si les deux contrôles réussissent.
 
-- [x] Intégrer la méthodologie et les limites des calculs de Daphné.
-- [ ] Vérifier les commandes de démarrage et le pipeline de Yanis.
-- [ ] Refaire les contrôles sur un clone de main et démarrer le dashboard en mode échantillon.
-- [ ] Vérifier le tag de remise après validation de la CI.
+## Versions
+
+Le [workflow de publication](.github/workflows/release.yml) se déclenche sur les push vers `main` ou manuellement. Le [script de versionnage](scripts/next_version.sh) examine les messages de commit depuis le dernier tag stable. Une rupture de compatibilité reconnue entraîne une version majeure, `feat:` une version mineure et `fix:` un correctif. Une modification documentaire seule ne crée pas de version.
+
+Pour vérifier la version de remise, comparer le commit du tag retenu avec celui qui a été testé sur un clone propre.
 
 ## Essai LIVE sous Windows
 
