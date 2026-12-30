@@ -4,6 +4,9 @@ import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, dcc, html
 
+from src.analytics.metrics import compute_metrics
+from src.data import load_prices
+
 TICKERS = {
     "^GSPC": "S&P 500 (Benchmark)",
     "JPM": "JPMorgan Chase",
@@ -18,22 +21,12 @@ PERIOD_DAYS = {"3M": 63, "6M": 126, "1A": 252}
 
 
 def build_sample_data() -> pd.DataFrame:
-    """Genere un jeu de demonstration hors ligne (non LIVE)."""
-    dates = pd.bdate_range(end="2026-12-30", periods=252)
-    n = len(dates)
-    idx = pd.Series(range(n), index=dates, dtype=float)
-    return pd.DataFrame(
-        {
-            "^GSPC": 5800.0 * (1.0 + 0.00045 * idx + 0.015 * ((idx % 21) - 10) / 10),
-            "JPM": 230.0 * (1.0 + 0.00072 * idx + 0.028 * ((idx % 17) - 8) / 8),
-            "GS": 540.0 * (1.0 + 0.00060 * idx + 0.035 * ((idx % 19) - 9) / 9),
-        },
-        index=dates,
-    )
+    """Charge le jeu de demonstration hors ligne via le module data."""
+    return load_prices(mode="sample")
 
 
 def compute_view(df: pd.DataFrame, period: str, metric: str) -> pd.DataFrame:
-    """Calcule la serie a afficher a partir des clotures alignees."""
+    """Calcule la serie a afficher via le module analytics."""
     if df.empty:
         return df
 
@@ -45,20 +38,14 @@ def compute_view(df: pd.DataFrame, period: str, metric: str) -> pd.DataFrame:
     if len(subset) < 2:
         return pd.DataFrame()
 
-    base100 = subset / subset.iloc[0] * 100.0
-    if metric == "base100":
-        return base100
-    if metric == "cum_return":
-        return base100 - 100.0
-    if metric == "spread":
-        return pd.DataFrame(
-            {
-                "JPM": base100["JPM"] - base100["^GSPC"],
-                "GS": base100["GS"] - base100["^GSPC"],
-            },
-            index=base100.index,
-        )
-    return base100
+    try:
+        metrics = compute_metrics(subset)
+    except ValueError:
+        return pd.DataFrame()
+
+    if metric in ("base100", "cum_return", "spread"):
+        return metrics[metric]
+    return metrics["base100"]
 
 
 def build_figure(df: pd.DataFrame, period: str, metric: str) -> go.Figure:
@@ -135,8 +122,16 @@ def build_kpis(df: pd.DataFrame, period: str) -> list[html.Div]:
     bench = float(last["^GSPC"])
     items = [
         ("S&P 500 (^GSPC)", f"{bench:+.2f} %", "Reference benchmark"),
-        ("JPMorgan (JPM)", f"{float(last['JPM']):+.2f} %", f"Spread : {last['JPM'] - bench:+.2f} pts"),
-        ("Goldman Sachs (GS)", f"{float(last['GS']):+.2f} %", f"Spread : {last['GS'] - bench:+.2f} pts"),
+        (
+            "JPMorgan (JPM)",
+            f"{float(last['JPM']):+.2f} %",
+            f"Spread : {last['JPM'] - bench:+.2f} pts",
+        ),
+        (
+            "Goldman Sachs (GS)",
+            f"{float(last['GS']):+.2f} %",
+            f"Spread : {last['GS'] - bench:+.2f} pts",
+        ),
     ]
 
     return [
@@ -249,7 +244,12 @@ def create_app(data: pd.DataFrame | None = None, is_live: bool = False) -> Dash:
             ),
             html.Div(
                 id="kpi-container",
-                style={"display": "flex", "flexWrap": "wrap", "gap": "12px", "marginBottom": "18px"},
+                style={
+                    "display": "flex",
+                    "flexWrap": "wrap",
+                    "gap": "12px",
+                    "marginBottom": "18px",
+                },
             ),
             dcc.Graph(id="comparison-chart"),
         ],
