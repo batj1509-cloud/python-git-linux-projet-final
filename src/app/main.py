@@ -21,7 +21,7 @@ def build_sample_data() -> pd.DataFrame:
     """Genere un jeu de demonstration hors ligne (non LIVE)."""
     dates = pd.bdate_range(end="2026-12-30", periods=252)
     n = len(dates)
-    idx = pd.Series(range(n), dtype=float)
+    idx = pd.Series(range(n), index=dates, dtype=float)
     return pd.DataFrame(
         {
             "^GSPC": 5800.0 * (1.0 + 0.00045 * idx + 0.015 * ((idx % 21) - 10) / 10),
@@ -177,7 +177,8 @@ def create_app(data: pd.DataFrame | None = None, is_live: bool = False) -> Dash:
                         [
                             html.H1("MarketPulse", style={"margin": "0", "fontSize": "28px"}),
                             html.P(
-                                "Comparaison JPMorgan (JPM) & Goldman Sachs (GS) vs S&P 500 (^GSPC) | Frequence 1d",
+                                "Comparaison JPMorgan (JPM) & Goldman Sachs (GS) "
+                                "vs S&P 500 (^GSPC) | Frequence 1d",
                                 style={"margin": "4px 0 0", "color": "#4b5563"},
                             ),
                         ]
